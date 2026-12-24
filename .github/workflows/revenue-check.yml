@@ -1,0 +1,49 @@
+name: Revenue check
+
+on: workflow_dispatch
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Before (original code)
+            ref: d1835ec5d24a8be7987cae992a17296f17e5c150
+          - name: After (my fixes)
+            ref: main
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          sparse-checkout: |
+            backend
+            database
+      - name: Start the app
+        run: |
+          docker compose up --build -d db redis backend
+          for i in $(seq 60); do
+            curl -s -o /dev/null localhost:8000/docs && docker compose exec -T db pg_isready -q -h localhost -U postgres && break
+            sleep 2
+          done
+      - name: Log in as both clients and show revenue
+        run: |
+          show() {
+            TOKEN=$(curl -s localhost:8000/api/v1/auth/login -H "Content-Type: application/json" \
+              -d "{\"email\":\"$2\",\"password\":\"$3\"}" | jq -r .access_token)
+            for p in prop-001 $4; do
+              echo "$1: $(curl -s "localhost:8000/api/v1/dashboard/summary?property_id=$p" -H "Authorization: Bearer $TOKEN")"
+            done
+          }
+          show "Sunset" sunset@propertyflow.com client_a_2024 prop-002
+          show "Ocean" ocean@propertyflow.com client_b_2024 prop-004
+      - name: Show March 2024 revenue for Sunset prop-001
+        if: matrix.ref == 'main'
+        run: |
+          docker compose exec -T backend python -c "
+          import asyncio
+          from app.services.reservations import calculate_monthly_revenue
+          print('March:', asyncio.run(calculate_monthly_revenue('prop-001', 'tenant-a', 3, 2024)))
+          " 2>/dev/null
