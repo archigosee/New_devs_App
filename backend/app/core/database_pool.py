@@ -14,7 +14,7 @@ class DatabasePool:
         """Initialize database connection pool"""
         try:
             # Create async engine with connection pooling
-                        database_url = settings.database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+            database_url = settings.database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
             
             self.engine = create_async_engine(
                 database_url,
